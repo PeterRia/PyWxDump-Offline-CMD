@@ -29,6 +29,7 @@ STATIC = Path(__file__).parent / "static"
 SQLITE_HEADER = b"SQLite format 3\x00"
 sys.path.insert(0, str(ROOT))
 from pywxdump.wx_core import decryption, wx4
+from src.wechat_decrypt_tool.wechat_detection import check_wechat_status
 
 
 def fingerprint(path):
@@ -247,7 +248,7 @@ def create_app(root=ROOT, port=5038):
 
     @app.get("/health")
     def health():
-        return {"app": "pywxdump-offline-web", "project": app_id}
+        return {"app": "pywxdump-client-status-web", "project": app_id}
 
     @app.get("/", response_class=HTMLResponse)
     def index():
@@ -257,6 +258,10 @@ def create_app(root=ROOT, port=5038):
     def status():
         return {"version": "3.1.45", "project_dir": str(workspace.root),
                 "default_source": str(workspace.root / "input"), "busy": workspace.busy}
+
+    @app.get("/api/wechat/status")
+    def client_status():
+        return check_wechat_status()
 
     @app.post("/api/scan")
     def scan(request: ScanRequest):
@@ -312,7 +317,7 @@ def main():
     try:
         with urllib.request.urlopen(url + "/health", timeout=1) as response:
             existing = json.load(response)
-        if existing == {"app": "pywxdump-offline-web", "project": hashlib.sha256(str(ROOT).encode()).hexdigest()[:16]}:
+        if existing == {"app": "pywxdump-client-status-web", "project": hashlib.sha256(str(ROOT).encode()).hexdigest()[:16]}:
             if args.open:
                 webbrowser.open(url)
             return

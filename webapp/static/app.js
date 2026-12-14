@@ -62,6 +62,7 @@ function updateControls() {
   $("use-input-btn").disabled = locked || !state.projectDir;
   $("scan-btn").disabled = locked || !$("source-path").value.trim();
   $("shutdown-btn").disabled = locked;
+  if (state.stopped) $("client-refresh").disabled = true;
   document.querySelectorAll(".file-checkbox").forEach((input) => { input.disabled = locked; });
   $("decrypt-btn").disabled = locked || !keyReady || !selectedFiles.length || !$("exit-confirm").checked || hasWal;
   $("selection-count").textContent = `已选 ${state.selected.size} / ${state.scan ? state.scan.files.length : 0} 个`;
@@ -178,6 +179,32 @@ async function pollJob(failures = 0) {
   }
 }
 
+async function checkClient() {
+  const btn = $("client-refresh");
+  btn.disabled = true;
+  $("client-summary").textContent = "正在检测客户端…";
+  $("client-detail").textContent = "仅查询运行状态和版本。";
+  try {
+    const response = await api("/wechat/status");
+    if (response.status !== 0) throw new Error(response.errmsg);
+    const info = response.wx_status;
+    $("client-summary").textContent = info.is_running
+      ? "正在运行 · " + info.name + " · " + (info.version || "版本不可用")
+      : "当前未发现微信进程";
+    $("client-detail").textContent = info.is_running
+      ? "检测到 " + info.count + " 个微信进程。未检查登录状态，未读取聊天数据。"
+      : "打开 Windows 微信后，可以重新检测。";
+  } catch (error) {
+    $("client-summary").textContent = "检测未完成";
+    $("client-detail").textContent = error.message;
+  } finally {
+    btn.disabled = state.stopped;
+  }
+}
+
+$("client-refresh").addEventListener("click", checkClient);
+$("service-address").textContent = location.host;
+
 async function loadStatus() {
   try {
     const status = await api("/status");
@@ -185,6 +212,7 @@ async function loadStatus() {
     state.serverBusy = Boolean(status.busy);
     $("source-path").value = status.default_source || "";
     $("tool-version").textContent = status.version || "未知";
+    checkClient();
     if (status.busy) feedback("page-notice", "已有解密任务正在运行，请等待完成后刷新页面。" );
     updateControls();
   } catch (error) {
